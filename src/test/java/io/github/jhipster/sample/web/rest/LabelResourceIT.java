@@ -1,7 +1,8 @@
 package io.github.jhipster.sample.web.rest;
 
 import static io.github.jhipster.sample.domain.LabelAsserts.*;
-import static io.github.jhipster.sample.web.rest.TestUtil.createUpdateProxyForBean;
+import static io.github.jhipster.sample.test.util.TestUtil.convertObjectToPartialUpdateBody;
+import static io.github.jhipster.sample.test.util.TestUtil.createUpdateProxyForBean;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
@@ -19,6 +20,8 @@ import java.util.concurrent.atomic.AtomicLong;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
@@ -26,6 +29,7 @@ import org.springframework.security.test.context.support.WithMockUser;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 /**
  * Integration tests for the {@link LabelResource} REST controller.
@@ -35,8 +39,8 @@ import tools.jackson.databind.ObjectMapper;
 @WithMockUser
 class LabelResourceIT {
 
-    private static final String DEFAULT_LABEL = "AAAAAAAAAA";
-    private static final String UPDATED_LABEL = "BBBBBBBBBB";
+    private static final String DEFAULT_LABEL = "thigh so";
+    private static final String UPDATED_LABEL = "spice";
 
     private static final String ENTITY_API_URL = "/api/labels";
     private static final String ENTITY_API_URL_ID = ENTITY_API_URL + "/{id}";
@@ -140,6 +144,31 @@ class LabelResourceIT {
 
     @Test
     @Transactional
+    void patchLabelWithOutOfRangeId() throws Exception {
+        // Initialize the database
+        insertedLabel = labelRepository.saveAndFlush(label);
+
+        long databaseSizeBeforeUpdate = getRepositoryCount();
+
+        // An id out of the range of its type is not the id of the url, even if it wraps around to it
+        var patchJson = om.createObjectNode();
+        patchJson.put("id", java.math.BigInteger.valueOf(insertedLabel.getId()).add(java.math.BigInteger.ONE.shiftLeft(64)));
+
+        restLabelMockMvc
+            .perform(
+                patch(ENTITY_API_URL_ID, insertedLabel.getId())
+                    .with(csrf())
+                    .contentType("application/merge-patch+json")
+                    .content(om.writeValueAsBytes(patchJson))
+            )
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.message").value("error.idinvalid"));
+
+        assertSameRepositoryCount(databaseSizeBeforeUpdate);
+    }
+
+    @Test
+    @Transactional
     void checkLabelIsRequired() throws Exception {
         long databaseSizeBeforeTest = getRepositoryCount();
         // set the field null
@@ -153,6 +182,27 @@ class LabelResourceIT {
             .andExpect(status().isBadRequest());
 
         assertSameRepositoryCount(databaseSizeBeforeTest);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = { "label" })
+    @Transactional
+    void checkFieldIsRequiredOnPatch(String fieldName) throws Exception {
+        // Initialize the database
+        insertedLabel = labelRepository.saveAndFlush(label);
+
+        // Patch the field to null, which fails.
+        ObjectNode labelDTOPatch = om.valueToTree(labelMapper.toDto(label));
+        labelDTOPatch.putNull(fieldName);
+
+        restLabelMockMvc
+            .perform(
+                patch(ENTITY_API_URL_ID, label.getId())
+                    .with(csrf())
+                    .contentType("application/merge-patch+json")
+                    .content(om.writeValueAsBytes(labelDTOPatch))
+            )
+            .andExpect(status().isBadRequest());
     }
 
     @Test
@@ -253,7 +303,7 @@ class LabelResourceIT {
         // Create the Label
         LabelDTO labelDTO = labelMapper.toDto(label);
 
-        // If url ID doesn't match entity ID, it will throw BadRequestAlertException
+        // If URL ID doesn't match entity ID, it will throw BadRequestAlertException
         restLabelMockMvc
             .perform(
                 put(ENTITY_API_URL_ID, longCount.incrementAndGet())
@@ -276,7 +326,7 @@ class LabelResourceIT {
         // Create the Label
         LabelDTO labelDTO = labelMapper.toDto(label);
 
-        // If url ID doesn't match entity ID, it will throw BadRequestAlertException
+        // If URL ID doesn't match entity ID, it will throw BadRequestAlertException
         restLabelMockMvc
             .perform(put(ENTITY_API_URL).with(csrf()).contentType(MediaType.APPLICATION_JSON).content(om.writeValueAsBytes(labelDTO)))
             .andExpect(status().isMethodNotAllowed());
@@ -302,7 +352,7 @@ class LabelResourceIT {
                 patch(ENTITY_API_URL_ID, partialUpdatedLabel.getId())
                     .with(csrf())
                     .contentType("application/merge-patch+json")
-                    .content(om.writeValueAsBytes(partialUpdatedLabel))
+                    .content(convertObjectToPartialUpdateBody(om, partialUpdatedLabel))
             )
             .andExpect(status().isOk());
 
@@ -331,7 +381,7 @@ class LabelResourceIT {
                 patch(ENTITY_API_URL_ID, partialUpdatedLabel.getId())
                     .with(csrf())
                     .contentType("application/merge-patch+json")
-                    .content(om.writeValueAsBytes(partialUpdatedLabel))
+                    .content(convertObjectToPartialUpdateBody(om, partialUpdatedLabel))
             )
             .andExpect(status().isOk());
 
@@ -373,7 +423,7 @@ class LabelResourceIT {
         // Create the Label
         LabelDTO labelDTO = labelMapper.toDto(label);
 
-        // If url ID doesn't match entity ID, it will throw BadRequestAlertException
+        // If URL ID doesn't match entity ID, it will throw BadRequestAlertException
         restLabelMockMvc
             .perform(
                 patch(ENTITY_API_URL_ID, longCount.incrementAndGet())
@@ -396,7 +446,7 @@ class LabelResourceIT {
         // Create the Label
         LabelDTO labelDTO = labelMapper.toDto(label);
 
-        // If url ID doesn't match entity ID, it will throw BadRequestAlertException
+        // If URL ID doesn't match entity ID, it will throw BadRequestAlertException
         restLabelMockMvc
             .perform(patch(ENTITY_API_URL).with(csrf()).contentType("application/merge-patch+json").content(om.writeValueAsBytes(labelDTO)))
             .andExpect(status().isMethodNotAllowed());
